@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 3D Interactivo - Iglesia</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f1f5f9;
+      color: #1e293b;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Encabezado */
+    header {
+      background: #163a63;
+      color: #ffffff;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 { font-size: 1.15rem; letter-spacing: 0.5px; }
+    header p { font-size: 0.8rem; opacity: 0.85; }
+
+    /* Barra de botones superior */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 16px;
+      background: #ffffff;
+      border-bottom: 1px solid #cbd5e1;
+      justify-content: center;
+    }
+    .toolbar button {
+      background: #25578f;
+      color: #ffffff;
+      border: none;
+      padding: 7px 13px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .toolbar button:hover { background: #1a406b; }
+    .toolbar button.secondary { background: #475569; }
+    .toolbar button.secondary:hover { background: #334155; }
+
+    /* Contenedor principal: Panel lateral + Visor 3D */
+    .main-container {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Panel de controles */
+    .sidebar {
+      width: 310px;
+      background: #ffffff;
+      border-right: 1px solid #cbd5e1;
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .section-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #163a63;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .control-group label {
+      font-size: 0.82rem;
+      display: flex;
+      justify-content: space-between;
+      font-weight: 500;
+    }
+    .control-group input[type="range"] {
+      width: 100%;
+      accent-color: #25578f;
+      cursor: pointer;
+    }
+
+    /* Tabla de medidas */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 6px 8px;
+      text-align: left;
+    }
+    th {
+      background: #f8fafc;
+      color: #163a63;
+      font-weight: 600;
+    }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* Lienzo 3D */
+    #viewer {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Adaptación móvil */
+    @media (max-width: 768px) {
+      .main-container { flex-direction: column-reverse; }
+      .sidebar { width: 100%; height: 42%; border-right: none; border-top: 1px solid #cbd5e1; }
+      #viewer { height: 58%; }
+    }
+  </style>
+
+  <!-- Import Map para Three.js -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>SIMULADOR 3D DE LA IGLESIA</h1>
+      <p>Proyecto arquitectónico paramétrico e interactivo</p>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <button id="btn-initial">Vista inicial</button>
+    <button id="btn-top">Vista superior</button>
+    <button id="btn-front">Vista frontal</button>
+    <button id="btn-roof">Mostrar / ocultar techo</button>
+    <button id="btn-theme" class="secondary">🌙 Fondo Oscuro</button>
+    <button id="btn-reset" class="secondary">↺ Restablecer</button>
+  </div>
+
+  <div class="main-container">
+    <!-- Panel Izquierdo: Controles + Tabla -->
+    <aside class="sidebar">
+      <div>
+        <div class="section-title">1. Medidas Generales</div>
+        <div class="control-group">
+          <label>Largo total (Z): <span id="val-length">14.0 m</span></label>
+          <input type="range" id="in-length" min="10" max="24" step="0.5" value="14">
+        </div>
+        <div class="control-group">
+          <label>Ancho total (X): <span id="val-width">8.0 m</span></label>
+          <input type="range" id="in-width" min="6" max="16" step="0.5" value="8">
+        </div>
+        <div class="control-group">
+          <label>Altura de muros (Y): <span id="val-height">4.0 m</span></label>
+          <input type="range" id="in-height" min="2.5" max="7" step="0.2" value="4">
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">2. Ubicación de Muros Interiores</div>
+        <div class="control-group">
+          <label>Fondo zona servicios (cocina/baño): <span id="val-service-depth">3.0 m</span></label>
+          <input type="range" id="in-service-depth" min="2" max="5" step="0.2" value="3">
+        </div>
+        <div class="control-group">
+          <label>División Cocina / Baño (X): <span id="val-split">0.0 m</span></label>
+          <input type="range" id="in-split" min="-2.5" max="2.5" step="0.2" value="0">
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">3. Elementos Interiores</div>
+        <div class="control-group">
+          <label>Posición del Altar (Z): <span id="val-altar-z">-4.5 m</span></label>
+          <input type="range" id="in-altar-z" min="-8" max="-1" step="0.2" value="-4.5">
+        </div>
+        <div class="control-group">
+          <label>Desplazamiento Altar (X): <span id="val-altar-x">0.0 m</span></label>
+          <input type="range" id="in-altar-x" min="-2" max="2" step="0.2" value="0">
+        </div>
+        <div class="control-group">
+          <label>Filas de sillas: <span id="val-rows">4</span></label>
+          <input type="range" id="in-rows" min="1" max="8" step="1" value="4">
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">4. Tabla de Medidas y Áreas</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Espacio / Dato</th>
+              <th>Valor</th>
+            </tr>
+          </thead>
+          <tbody id="measures-table">
+            <!-- Se llena dinámicamente con JS -->
+          </tbody>
+        </table>
+      </div>
+    </aside>
+
+    <!-- Visor 3D -->
+    <div id="viewer"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- Configuración inicial de Three.js ---
+    const container = document.getElementById('viewer');
+    const scene = new THREE.Scene();
+    const LIGHT_BG = 0xdbeafe;
+    const DARK_BG = 0x0f172a;
+    let isDarkMode = false;
+    scene.background = new THREE.Color(LIGHT_BG);
+
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 200);
+    camera.position.set(14, 12, 16);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 1.5, 0);
+
+    // --- Luces ---
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(12, 20, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // --- Cuadrícula y suelo exterior ---
+    let gridHelper = new THREE.GridHelper(30, 30, 0x64748b, 0xcbd5e1);
+    scene.add(gridHelper);
+
+    // Grupo contenedor del modelo (para reconstruirlo al cambiar sliders)
+    const churchGroup = new THREE.Group();
+    scene.add(churchGroup);
+
+    let roofMesh = null;
+    let showRoof = false; // Inicia sin techo para ver el interior fácilmente
+
+    // --- Materiales ---
+    const matWall = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+    const matInnerWall = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 });
+    const matFloor = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.9 });
+    const matRoof = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, transparent: true, opacity: 0.9 });
+    const matWood = new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.6 });
+    const matGold = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.5, roughness: 0.3 });
+    const matKitchen = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
+    const matBath = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.4 });
+
+    // --- Función principal para construir la iglesia ---
+    function buildChurch() {
+      // Limpiar geometrías anteriores
+      while (churchGroup.children.length > 0) {
+        const obj = churchGroup.children[0];
+        churchGroup.remove(obj);
+      }
+
+      // Leer valores de los sliders
+      const L = parseFloat(document.getElementById('in-length').value);
+      const W = parseFloat(document.getElementById('in-width').value);
+      const H = parseFloat(document.getElementById('in-height').value);
+      const serviceDepth = parseFloat(document.getElementById('in-service-depth').value);
+      const splitX = parseFloat(document.getElementById('in-split').value);
+      const altarZ = parseFloat(document.getElementById('in-altar-z').value);
+      const altarX = parseFloat(document.getElementById('in-altar-x').value);
+      const numRows = parseInt(document.getElementById('in-rows').value);
+
+      const wallT = 0.2; // Espesor de muro (20 cm)
+
+      // 1. Piso
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 0.15, L), matFloor);
+      floor.position.y = 0.075;
+      floor.receiveShadow = true;
+      churchGroup.add(floor);
+
+      // 2. Muros exteriores
+      const addBox = (w, h, d, x, y, z, mat) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        churchGroup.add(mesh);
+        return mesh;
+      };
+
+      // Muro trasero (norte, -Z) y delantero (sur, +Z)
+      addBox(W, H, wallT, 0, H / 2, -L / 2 + wallT / 2, matWall);
+      addBox(W, H, wallT, 0, H / 2, L / 2 - wallT / 2, matWall);
+      // Muros laterales (-X y +X)
+      addBox(wallT, H, L, -W / 2 + wallT / 2, H / 2, 0, matWall);
+      addBox(wallT, H, L, W / 2 - wallT / 2, H / 2, 0, matWall);
+
+      // 3. Muros interiores (Zona de servicios en la parte trasera +Z)
+      const serviceWallZ = L / 2 - serviceDepth;
+      addBox(W - wallT * 2, H * 0.85, 0.15, 0, (H * 0.85) / 2, serviceWallZ, matInnerWall);
+
+      // Muro divisorio entre Cocina (izquierda) y Baño (derecha)
+      const clampedSplitX = Math.max(-W / 2 + 1.2, Math.min(W / 2 - 1.2, splitX));
+      addBox(0.15, H * 0.85, serviceDepth - wallT, clampedSplitX, (H * 0.85) / 2, L / 2 - serviceDepth / 2, matInnerWall);
+
+      // 4. Elementos interiores: Altar y Cruz
+      const clampedAltarZ = Math.max(-L / 2 + 1.2, Math.min(serviceWallZ - 1.5, altarZ));
+      const clampedAltarX = Math.max(-W / 2 + 1.2, Math.min(W / 2 - 1.2, altarX));
+
+      // Tarima del altar
+      addBox(3.2, 0.3, 1.6, clampedAltarX, 0.3, clampedAltarZ, matWood);
+      // Mesa del altar
+      addBox(1.8, 0.9, 0.8, clampedAltarX, 0.9, clampedAltarZ, matWood);
+      // Cruz
+      addBox(0.15, 2.0, 0.15, clampedAltarX, 1.8, clampedAltarZ - 0.6, matGold);
+      addBox(1.0, 0.15, 0.15, clampedAltarX, 2.2, clampedAltarZ - 0.6, matGold);
+
+      // 5. Filas de sillas (entre el altar y el muro de servicios)
+      const startChairsZ = clampedAltarZ + 1.8;
+      const availableZ = (serviceWallZ - 0.8) - startChairsZ;
+      if (availableZ > 0.5) {
+        const spacing = availableZ / Math.max(numRows, 1);
+        const benchWidth = (W / 2) - 1.2;
+        if (benchWidth > 0.5) {
+          for (let i = 0; i < numRows; i++) {
+            const zPos = startChairsZ + i * spacing;
+            // Banca izquierda y derecha con pasillo central
+            addBox(benchWidth, 0.45, 0.45, -(benchWidth / 2 + 0.6), 0.35, zPos, matWood);
+            addBox(benchWidth, 0.45, 0.45, (benchWidth / 2 + 0.6), 0.35, zPos, matWood);
+          }
+        }
+      }
+
+      // 6. Mobiliario de Cocina (izquierda) y Baño (derecha)
+      const kitchenCenterX = (-W / 2 + clampedSplitX) / 2;
+      addBox(Math.max(0.8, (clampedSplitX + W / 2) * 0.6), 0.85, 0.65, kitchenCenterX, 0.5, L / 2 - 0.6, matKitchen);
+
+      const bathCenterX = (W / 2 + clampedSplitX) / 2;
+      addBox(0.7, 0.6, 0.7, bathCenterX, 0.4, L / 2 - 0.7, matBath);
+
+      // 7. Techo (opcional)
+      roofMesh = addBox(W + 0.4, 0.2, L + 0.4, 0, H + 0.1, 0, matRoof);
+      roofMesh.visible = showRoof;
+
+      // Actualizar etiquetas y tabla de medidas
+      updateUI(L, W, H, serviceDepth, clampedSplitX, clampedAltarZ, clampedAltarX, numRows);
+    }
+
+    function updateUI(L, W, H, serviceDepth, splitX, altarZ, altarX, numRows) {
+      document.getElementById('val-length').textContent = `${L.toFixed(1)} m`;
+      document.getElementById('val-width').textContent = `${W.toFixed(1)} m`;
+      document.getElementById('val-height').textContent = `${H.toFixed(1)} m`;
+      document.getElementById('val-service-depth').textContent = `${serviceDepth.toFixed(1)} m`;
+      document.getElementById('val-split').textContent = `${splitX.toFixed(1)} m`;
+      document.getElementById('val-altar-z').textContent = `${altarZ.toFixed(1)} m`;
+      document.getElementById('val-altar-x').textContent = `${altarX.toFixed(1)} m`;
+      document.getElementById('val-rows').textContent = numRows;
+
+      const totalArea = L * W;
+      const naveLength = L - serviceDepth;
+      const naveArea = naveLength * W;
+      const kitchenWidth = (W / 2) + splitX;
+      const bathWidth = (W / 2) - splitX;
+      const kitchenArea = kitchenWidth * serviceDepth;
+      const bathArea = bathWidth * serviceDepth;
+      const volume = totalArea * H;
+
+      document.getElementById('measures-table').innerHTML = `
+        <tr><td>Dimensiones (L × A × H)</td><td class="num">${L.toFixed(1)} × ${W.toFixed(1)} × ${H.toFixed(1)} m</td></tr>
+        <tr><td><strong>Área Total</strong></td><td class="num"><strong>${totalArea.toFixed(2)} m²</strong></td></tr>
+        <tr><td>Nave Principal (Largo)</td><td class="num">${naveLength.toFixed(1)} m</td></tr>
+        <tr><td>Nave Principal (Área)</td><td class="num">${naveArea.toFixed(2)} m²</td></tr>
+        <tr><td>Cocina (${kitchenWidth.toFixed(1)} × ${serviceDepth.toFixed(1)} m)</td><td class="num">${kitchenArea.toFixed(2)} m²</td></tr>
+        <tr><td>Baño (${bathWidth.toFixed(1)} × ${serviceDepth.toFixed(1)} m)</td><td class="num">${bathArea.toFixed(2)} m²</td></tr>
+        <tr><td>Volumen interior</td><td class="num">${volume.toFixed(1)} m³</td></tr>
+      `;
+    }
+
+    // --- Eventos de sliders ---
+    document.querySelectorAll('input[type="range"]').forEach(input => {
+      input.addEventListener('input', buildChurch);
+    });
+
+    // --- Botones de cámara y herramientas ---
+    document.getElementById('btn-initial').onclick = () => {
+      camera.position.set(14, 12, 16);
+      controls.target.set(0, 1.5, 0);
+    };
+    document.getElementById('btn-top').onclick = () => {
+      camera.position.set(0, 24, 0.01);
+      controls.target.set(0, 0, 0);
+    };
+    document.getElementById('btn-front').onclick = () => {
+      camera.position.set(0, 4, 20);
+      controls.target.set(0, 2, 0);
+    };
+    document.getElementById('btn-roof').onclick = () => {
+      showRoof = !showRoof;
+      if (roofMesh) roofMesh.visible = showRoof;
+    };
+    document.getElementById('btn-theme').onclick = (e) => {
+      isDarkMode = !isDarkMode;
+      scene.background = new THREE.Color(isDarkMode ? DARK_BG : LIGHT_BG);
+      e.target.textContent = isDarkMode ? '☀️ Fondo Claro' : '🌙 Fondo Oscuro';
+    };
+    document.getElementById('btn-reset').onclick = () => {
+      document.getElementById('in-length').value = 14;
+      document.getElementById('in-width').value = 8;
+      document.getElementById('in-height').value = 4;
+      document.getElementById('in-service-depth').value = 3;
+      document.getElementById('in-split').value = 0;
+      document.getElementById('in-altar-z').value = -4.5;
+      document.getElementById('in-altar-x').value = 0;
+      document.getElementById('in-rows').value = 4;
+      buildChurch();
+    };
+
+    // --- Ajuste de ventana ---
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    // --- Bucle de animación ---
+    buildChurch();
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
